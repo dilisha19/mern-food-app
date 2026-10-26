@@ -1,81 +1,122 @@
-import React, { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import React, { useState, useEffect, useRef } from 'react'
 import api from '../config/api'
+import Navbar from '../components/Navbar'
+
+function FoodCard({ food }) {
+  const videoRef = useRef(null)
+  const [muted, setMuted] = useState(true)
+
+  // autoplay only when the card is on screen
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) video.play().catch(() => {})
+        else video.pause()
+      },
+      { threshold: 0.6 }
+    )
+    observer.observe(video)
+    return () => observer.disconnect()
+  }, [])
+
+  const togglePlay = () => {
+    const v = videoRef.current
+    v.paused ? v.play() : v.pause()
+  }
+
+  return (
+    <div className="food-card">
+      <div className="video-wrap">
+        <video
+          ref={videoRef}
+          className="food-video"
+          src={food.videoUrl}
+          muted={muted}
+          loop
+          playsInline
+          preload="metadata"
+          onClick={togglePlay}
+        />
+        <button className="mute-badge" onClick={() => setMuted(!muted)}>
+          {muted ? '🔇 Tap for sound' : '🔊 On'}
+        </button>
+      </div>
+      <div className="food-info">
+        <h3>{food.name}</h3>
+        <p>{food.description}</p>
+        {food.foodPartner && <div className="meta">By {food.foodPartner}</div>}
+      </div>
+    </div>
+  )
+}
 
 export default function Home() {
   const [foodItems, setFoodItems] = useState([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+
+  const fetchFoodItems = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const response = await api.get('/food')
+      setFoodItems(response.data.data || [])
+    } catch (err) {
+      console.error('Error:', err)
+      setError("Couldn't load food items. Check that the backend is running.")
+    } finally {
+      setLoading(false)
+    }
+  }
 
   useEffect(() => {
     fetchFoodItems()
   }, [])
 
-  const fetchFoodItems = async () => {
-    try {
-      const response = await api.get('/food')
-      setFoodItems(response.data.data)
-      setLoading(false)
-    } catch (error) {
-      console.error('Error:', error)
-      setLoading(false)
-    }
-  }
-
-  if (loading) return <div className="loading">Loading...</div>
+  const filtered = foodItems.filter((f) =>
+    `${f.name} ${f.description}`.toLowerCase().includes(query.toLowerCase())
+  )
 
   return (
-    <div>
-      {/* Navigation Bar */}
-      <nav style={{
-        backgroundColor: '#333',
-        padding: '1rem 2rem',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: '2rem'
-      }}>
-        <Link to="/" style={{color: 'white', textDecoration: 'none', fontSize: '1.5rem', fontWeight: 'bold'}}>
-          Food App
-        </Link>
-        <div style={{display: 'flex', gap: '1rem'}}>
-          <Link to="/user/register" style={{color: 'white', textDecoration: 'none', padding: '0.5rem 1rem', backgroundColor: '#007bff', borderRadius: '4px'}}>
-            User Register
-          </Link>
-          <Link to="/user/login" style={{color: 'white', textDecoration: 'none', padding: '0.5rem 1rem', backgroundColor: '#28a745', borderRadius: '4px'}}>
-            User Login
-          </Link>
-          <Link to="/food-partner/register" style={{color: 'white', textDecoration: 'none', padding: '0.5rem 1rem', backgroundColor: '#ffc107', borderRadius: '4px', color: '#333'}}>
-            Partner Register
-          </Link>
-          <Link to="/food-partner/login" style={{color: 'white', textDecoration: 'none', padding: '0.5rem 1rem', backgroundColor: '#17a2b8', borderRadius: '4px'}}>
-            Partner Login
-          </Link>
-        </div>
-      </nav>
-
-      {/* Food Items */}
+    <>
+      <Navbar />
       <div className="container">
-        <h1>Food Items</h1>
+        <div className="hero">
+          <h1>What are you craving?</h1>
+          <p>Watch dishes in action, then pick your favourite.</p>
+        </div>
 
-        {foodItems.length === 0 ? (
-          <p className="loading">No food items available</p>
+        <input
+          className="search"
+          placeholder="Search dishes..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+
+        {error && (
+          <div className="error-message">
+            {error}{' '}
+            <button className="btn" onClick={fetchFoodItems}>Retry</button>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="food-grid">
+            {[1, 2, 3, 4].map((n) => <div key={n} className="skeleton" />)}
+          </div>
+        ) : filtered.length === 0 ? (
+          <p className="empty">{query ? 'No dishes match your search 😕' : 'No food items yet'}</p>
         ) : (
           <div className="food-grid">
-            {foodItems.map(food => (
-              <div key={food.id} className="food-card">
-                <video className="food-video" controls>
-                  <source src={food.videoUrl} type="video/mp4" />
-                </video>
-                <div>
-                  <h3>{food.name}</h3>
-                  <p>{food.description}</p>
-                  <p className="meta">By: {food.foodPartner}</p>
-                </div>
-              </div>
+            {filtered.map((food) => (
+              <FoodCard key={food.id || food._id} food={food} />
             ))}
           </div>
         )}
       </div>
-    </div>
+    </>
   )
 }
